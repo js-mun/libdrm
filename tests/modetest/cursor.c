@@ -42,15 +42,15 @@
 #include "cursor.h"
 
 struct cursor {
-	int fd;
-	uint32_t bo_handle;
-	uint32_t crtc_id;
-	uint32_t crtc_w, crtc_h;
-	uint32_t w, h;
+    int fd;
+    uint32_t bo_handle;
+    uint32_t crtc_id;
+    uint32_t crtc_w, crtc_h;
+    uint32_t w, h;
 
-	/* current state */
-	uint32_t enabled, x, y;
-	int32_t dx, dy;
+    /* current state */
+    uint32_t enabled, x, y;
+    int32_t dx, dy;
 };
 
 #define MAX_CURSORS 8
@@ -66,141 +66,141 @@ static int cursor_running;
  */
 
 struct cursor_step {
-	void (*run)(struct cursor *cursor, const struct cursor_step *step);
-	uint32_t msec;
-	uint32_t repeat;
-	int arg;
+    void (*run)(struct cursor *cursor, const struct cursor_step *step);
+    uint32_t msec;
+    uint32_t repeat;
+    int arg;
 };
 
 static uint32_t indx, count;
 
 static void set_cursor(struct cursor *cursor, const struct cursor_step *step)
 {
-	int enabled = (step->arg ^ count) & 0x1;
-	uint32_t handle = 0;
+    int enabled = (step->arg ^ count) & 0x1;
+    uint32_t handle = 0;
 
-	if (enabled)
-		handle = cursor->bo_handle;
+    if (enabled)
+        handle = cursor->bo_handle;
 
-	cursor->enabled = enabled;
+    cursor->enabled = enabled;
 
-	drmModeSetCursor(cursor->fd, cursor->crtc_id, handle, cursor->w, cursor->h);
+    drmModeSetCursor(cursor->fd, cursor->crtc_id, handle, cursor->w, cursor->h);
 }
 
 static void move_cursor(struct cursor *cursor, const struct cursor_step *step)
 {
-	int x = cursor->x;
-	int y = cursor->y;
+    int x = cursor->x;
+    int y = cursor->y;
 
-	if (!cursor->enabled)
-		drmModeSetCursor(cursor->fd, cursor->crtc_id,
-				cursor->bo_handle, cursor->w, cursor->h);
+    if (!cursor->enabled)
+        drmModeSetCursor(cursor->fd, cursor->crtc_id,
+                cursor->bo_handle, cursor->w, cursor->h);
 
-	/* calculate new cursor position: */
-	x += cursor->dx * step->arg;
-	y += cursor->dy * step->arg;
+    /* calculate new cursor position: */
+    x += cursor->dx * step->arg;
+    y += cursor->dy * step->arg;
 
-	if (x < 0) {
-		x = 0;
-		cursor->dx = 1;
-	} else if (x > (int)cursor->crtc_w) {
-		x = cursor->crtc_w - 1;
-		cursor->dx = -1;
-	}
+    if (x < 0) {
+        x = 0;
+        cursor->dx = 1;
+    } else if (x > (int)cursor->crtc_w) {
+        x = cursor->crtc_w - 1;
+        cursor->dx = -1;
+    }
 
-	if (y < 0) {
-		y = 0;
-		cursor->dy = 1;
-	} else if (y > (int)cursor->crtc_h) {
-		y = cursor->crtc_h - 1;
-		cursor->dy = -1;
-	}
+    if (y < 0) {
+        y = 0;
+        cursor->dy = 1;
+    } else if (y > (int)cursor->crtc_h) {
+        y = cursor->crtc_h - 1;
+        cursor->dy = -1;
+    }
 
-	cursor->x = x;
-	cursor->y = y;
+    cursor->x = x;
+    cursor->y = y;
 
-	drmModeMoveCursor(cursor->fd, cursor->crtc_id, x, y);
+    drmModeMoveCursor(cursor->fd, cursor->crtc_id, x, y);
 }
 
 static const struct cursor_step steps[] = {
-		{  set_cursor, 10,   0,  1 },  /* enable */
-		{ move_cursor,  1, 100,  1 },
-		{ move_cursor,  1,  10, 10 },
-		{  set_cursor,  1, 100,  0 },  /* disable/enable loop */
-		{ move_cursor,  1,  10, 10 },
-		{ move_cursor,  9, 100,  1 },
-		{ move_cursor, 11, 100,  5 },
-		{  set_cursor, 17,  10,  0 },  /* disable/enable loop */
-		{ move_cursor,  9, 100,  1 },
-		{  set_cursor, 13,  10,  0 },  /* disable/enable loop */
-		{ move_cursor,  9, 100,  1 },
-		{  set_cursor, 13,  10,  0 },  /* disable/enable loop */
-		{  set_cursor, 10,   0,  0 },  /* disable */
+        {  set_cursor, 10,   0,  1 },  /* enable */
+        { move_cursor,  1, 100,  1 },
+        { move_cursor,  1,  10, 10 },
+        {  set_cursor,  1, 100,  0 },  /* disable/enable loop */
+        { move_cursor,  1,  10, 10 },
+        { move_cursor,  9, 100,  1 },
+        { move_cursor, 11, 100,  5 },
+        {  set_cursor, 17,  10,  0 },  /* disable/enable loop */
+        { move_cursor,  9, 100,  1 },
+        {  set_cursor, 13,  10,  0 },  /* disable/enable loop */
+        { move_cursor,  9, 100,  1 },
+        {  set_cursor, 13,  10,  0 },  /* disable/enable loop */
+        {  set_cursor, 10,   0,  0 },  /* disable */
 };
 
 static void *cursor_thread_func(void *data)
 {
-	while (cursor_running) {
-		const struct cursor_step *step = &steps[indx % ARRAY_SIZE(steps)];
-		int i;
+    while (cursor_running) {
+        const struct cursor_step *step = &steps[indx % ARRAY_SIZE(steps)];
+        int i;
 
-		for (i = 0; i < ncursors; i++) {
-			struct cursor *cursor = &cursors[i];
-			step->run(cursor, step);
-		}
+        for (i = 0; i < ncursors; i++) {
+            struct cursor *cursor = &cursors[i];
+            step->run(cursor, step);
+        }
 
-		/* iterate to next count/step: */
-		if (count < step->repeat) {
-			count++;
-		} else {
-			count = 0;
-			indx++;
-		}
+        /* iterate to next count/step: */
+        if (count < step->repeat) {
+            count++;
+        } else {
+            count = 0;
+            indx++;
+        }
 
-		usleep(1000 * step->msec);
-	}
+        usleep(1000 * step->msec);
+    }
 
-	return NULL;
+    return NULL;
 }
 
 int cursor_init(int fd, uint32_t bo_handle, uint32_t crtc_id,
-		uint32_t crtc_w, uint32_t crtc_h, uint32_t w, uint32_t h)
+        uint32_t crtc_w, uint32_t crtc_h, uint32_t w, uint32_t h)
 {
-	struct cursor *cursor = &cursors[ncursors];
+    struct cursor *cursor = &cursors[ncursors];
 
-	assert(ncursors < MAX_CURSORS);
+    assert(ncursors < MAX_CURSORS);
 
-	cursor->fd = fd;
-	cursor->bo_handle = bo_handle;
-	cursor->crtc_id = crtc_id;
-	cursor->crtc_w = crtc_w;
-	cursor->crtc_h = crtc_h;
-	cursor->w = w;
-	cursor->h = h;
+    cursor->fd = fd;
+    cursor->bo_handle = bo_handle;
+    cursor->crtc_id = crtc_id;
+    cursor->crtc_w = crtc_w;
+    cursor->crtc_h = crtc_h;
+    cursor->w = w;
+    cursor->h = h;
 
-	cursor->enabled = 0;
-	cursor->x = w/2;
-	cursor->y = h/2;
-	cursor->dx = 1;
-	cursor->dy = 1;
+    cursor->enabled = 0;
+    cursor->x = w/2;
+    cursor->y = h/2;
+    cursor->dx = 1;
+    cursor->dy = 1;
 
-	ncursors++;
+    ncursors++;
 
-	return 0;
+    return 0;
 }
 
 int cursor_start(void)
 {
-	cursor_running = 1;
-	pthread_create(&cursor_thread, NULL, cursor_thread_func, NULL);
-	printf("starting cursor\n");
-	return 0;
+    cursor_running = 1;
+    pthread_create(&cursor_thread, NULL, cursor_thread_func, NULL);
+    printf("starting cursor\n");
+    return 0;
 }
 
 int cursor_stop(void)
 {
-	cursor_running = 0;
-	pthread_join(cursor_thread, NULL);
-	printf("cursor stopped\n");
-	return 0;
+    cursor_running = 0;
+    pthread_join(cursor_thread, NULL);
+    printf("cursor stopped\n");
+    return 0;
 }
