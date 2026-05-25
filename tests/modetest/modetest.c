@@ -558,6 +558,102 @@ static void dump_planes(struct device *dev)
 	return;
 }
 
+static void dump_resources(struct device *dev, struct resources *res)
+{
+	int i;
+
+	printf("Resources:\n");
+	printf("counts: crtcs=%d encoders=%d connectors=%d fbs=%d planes=%u\n\n",
+	       res->count_crtcs,
+	       res->count_encoders,
+	       res->count_connectors,
+	       res->count_fbs,
+	       res->count_planes);
+
+	printf("Raw resources:\n");
+	for (i = 0; i < res->count_crtcs; i++) {
+		drmModeCrtc *crtc = res->crtcs[i].crtc;
+		if (!crtc)
+			continue;
+		printf("  crtc[%d]: id=%u fb=%u pos=(%d,%d) size=(%dx%d)\n",
+		       i, crtc->crtc_id, crtc->buffer_id,
+		       crtc->x, crtc->y, crtc->width, crtc->height);
+	}
+	for (i = 0; i < res->count_encoders; i++) {
+		drmModeEncoder *encoder = res->encoders[i].encoder;
+		if (!encoder)
+			continue;
+		printf("  encoder[%d]: id=%u crtc=%u type=%s possible_crtcs=0x%08x possible_clones=0x%08x\n",
+		       i, encoder->encoder_id, encoder->crtc_id,
+		       util_lookup_encoder_type_name(encoder->encoder_type),
+		       encoder->possible_crtcs, encoder->possible_clones);
+	}
+	for (i = 0; i < res->count_connectors; i++) {
+		struct connector *_connector = &res->connectors[i];
+		drmModeConnector *connector = _connector->connector;
+		int j;
+
+		if (!connector)
+			continue;
+
+		printf("  connector[%d]: id=%u encoder=%u status=%s name=%s size=%dx%d modes=%d encoders=",
+		       i, connector->connector_id, connector->encoder_id,
+		       util_lookup_connector_status_name(connector->connection),
+		       _connector->name ? _connector->name : "(null)",
+		       connector->mmWidth, connector->mmHeight,
+		       connector->count_modes);
+		for (j = 0; j < connector->count_encoders; j++)
+			printf("%s%u", j ? ", " : "", connector->encoders[j]);
+		printf("\n");
+		if (connector->count_modes) {
+			printf("    modes:\n");
+			for (j = 0; j < connector->count_modes; j++)
+				dump_mode(&connector->modes[j], j);
+		}
+		if (_connector->props) {
+			printf("    props:\n");
+			for (j = 0; j < (int)_connector->props->count_props; j++)
+				dump_prop(dev, _connector->props_info[j],
+					  _connector->props->props[j],
+					  _connector->props->prop_values[j]);
+		}
+	}
+	for (i = 0; i < res->count_fbs; i++) {
+		drmModeFB *fb = res->fbs[i].fb;
+		if (!fb)
+			continue;
+		printf("  fb[%d]: id=%u size=(%ux%u) pitch=%u\n",
+		       i, fb->fb_id, fb->width, fb->height, fb->pitch);
+	}
+	for (i = 0; i < (int)res->count_planes; i++) {
+		struct plane *plane = &res->planes[i];
+		drmModePlane *ovr = plane->plane;
+		int j;
+
+		if (!ovr)
+			continue;
+
+		printf("  plane[%d]: id=%u crtc=%u fb=%u crtc_xy=(%d,%d) xy=(%d,%d) gamma=%u possible_crtcs=0x%08x\n",
+		       i, ovr->plane_id, ovr->crtc_id, ovr->fb_id,
+		       ovr->crtc_x, ovr->crtc_y, ovr->x, ovr->y,
+		       ovr->gamma_size, ovr->possible_crtcs);
+		if (ovr->count_formats) {
+			printf("    formats:");
+			for (j = 0; j < (int)ovr->count_formats; j++)
+				dump_fourcc(ovr->formats[j]);
+			printf("\n");
+		}
+		if (plane->props) {
+			printf("    props:\n");
+			for (j = 0; j < (int)plane->props->count_props; j++)
+				dump_prop(dev, plane->props_info[j],
+					  plane->props->props[j],
+					  plane->props->prop_values[j]);
+		}
+	}
+	printf("\n");
+}
+
 static void free_resources(struct resources *res)
 {
 	int i;
@@ -723,6 +819,9 @@ static struct resources *get_resources(struct device *dev)
 	get_resource(res, plane_res, plane, Plane);
 	drmModeFreePlaneResources(plane_res);
 	get_properties(res, plane, PLANE);
+
+    // dump resources
+	dump_resources(dev, res);
 
 	return res;
 
@@ -2332,6 +2431,8 @@ int main(int argc, char **argv)
 		fprintf(stderr, "cannot use -r (preferred) when -s (mode) is set\n");
 		return -1;
 	}
+
+    fprintf(stderr, "util_open: %s, %s", device, module);
 
 	dev.fd = util_open(device, module);
 	if (dev.fd < 0)
